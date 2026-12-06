@@ -17,6 +17,7 @@ action_groups:
     - repository_helm
     - repository_yum
     - repository_nuget
+    - repository_terraform
     - blob_store_file
     - blob_store_s3
     - user
