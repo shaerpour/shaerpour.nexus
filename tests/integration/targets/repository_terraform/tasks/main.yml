@@ -1,0 +1,610 @@
+# Copyright: (c) 2026, Amirhosein Shaerpour <shaerpourr@gmail.com>
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+
+# Needs a running Nexus and gpg. Connection settings come from tests/integration/integration_config.yml.
+- name: Test shaerpour.nexus.repository_terraform
+  module_defaults:
+    shaerpour.nexus.repository_terraform:
+      url: '{{ nexus_url }}'
+      username: '{{ nexus_username }}'
+      password: '{{ nexus_password }}'
+  block:
+
+    - name: Create temporary signing key directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: nexus-terraform-signing-
+      register: signing_home
+
+    - name: Generate protected signing key
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: 'gpg --batch --pinentry-mode loopback --passphrase ''test-terraform-passphrase'' --quick-generate-key
+          "Nexus Terraform Test <test@example.com>" rsa2048 sign never 2>/dev/null
+
+          gpg --batch --pinentry-mode loopback --passphrase ''test-terraform-passphrase'' --armor --export-secret-keys
+          "Nexus Terraform Test"
+
+          '
+      environment:
+        GNUPGHOME: '{{ signing_home.path }}'
+      register: signing_key
+      changed_when: false
+      no_log: true
+
+    - name: Generate unprotected signing key
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: 'gpg --batch --pinentry-mode loopback --passphrase '''' --quick-generate-key "Nexus Terraform Unprotected
+          <test@example.com>" rsa2048 sign never 2>/dev/null
+
+          gpg --batch --pinentry-mode loopback --passphrase '''' --armor --export-secret-keys "Nexus Terraform Unprotected"
+
+          '
+      environment:
+        GNUPGHOME: '{{ signing_home.path }}'
+      register: unsigned_key
+      changed_when: false
+      no_log: true
+
+    - name: Create hosted repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+      register: hosted_check
+      check_mode: true
+
+    - name: Verify hosted check mode did not create a repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/hosted/test-terraform-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: hosted_absent
+      no_log: true
+
+    - name: Create hosted repository with protected signing key
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+      register: hosted_create
+
+    - name: Create hosted repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+      register: hosted_again
+
+    - name: Change hosted settings in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        online: false
+        write_policy: allow
+        strict_content_type_validation: false
+      register: hosted_update_check
+      check_mode: true
+
+    - name: Verify hosted check mode preserved settings
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+      register: hosted_unchanged
+
+    - name: Update hosted settings
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        online: false
+        write_policy: allow
+        strict_content_type_validation: false
+      register: hosted_update
+
+    - name: Update hosted settings again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        online: false
+        write_policy: allow
+        strict_content_type_validation: false
+      register: hosted_update_again
+
+    - name: Read hosted settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/hosted/test-terraform-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: hosted_read
+      no_log: true
+
+    - name: Set hosted write policy to deny
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        write_policy: deny
+      register: hosted_deny
+
+    - name: Set hosted write policy to deny again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        write_policy: deny
+      register: hosted_deny_again
+
+    - name: Create a hosted repository without a signing passphrase
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-unprotected
+        signing_keypair: '{{ unsigned_key.stdout }}'
+      register: unprotected
+
+    - name: Create the unprotected hosted repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-unprotected
+        signing_keypair: '{{ unsigned_key.stdout }}'
+      register: unprotected_again
+
+    - name: Create proxy repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_check
+      check_mode: true
+
+    - name: Verify proxy check mode did not create a repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/proxy/test-terraform-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: proxy_absent
+      no_log: true
+
+    - name: Create proxy repository
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_create
+
+    - name: Create proxy repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_again
+
+    - name: Update proxy settings in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.opentofu.org
+        content_max_age: 60
+        metadata_max_age: 120
+      register: proxy_update_check
+      check_mode: true
+
+    - name: Verify proxy check mode preserved settings
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_unchanged
+
+    - name: Update proxy cache and remote settings
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.opentofu.org
+        content_max_age: 60
+        metadata_max_age: 120
+      register: proxy_update
+
+    - name: Update proxy settings again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.opentofu.org
+        content_max_age: 60
+        metadata_max_age: 120
+      register: proxy_update_again
+
+    - name: Read proxy settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/proxy/test-terraform-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: proxy_read
+      no_log: true
+
+    - name: Create group repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_check
+      check_mode: true
+
+    - name: Verify group check mode did not create a repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/group/test-terraform-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: group_absent
+      no_log: true
+
+    - name: Create group repository
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_create
+
+    - name: Create group repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_again
+
+    - name: Reorder members and require authentication in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-proxy
+          - test-terraform-hosted
+        require_authentication: true
+      register: group_update_check
+      check_mode: true
+
+    - name: Verify group check mode preserved settings
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_unchanged
+
+    - name: Reorder members and require authentication
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-proxy
+          - test-terraform-hosted
+        require_authentication: true
+      register: group_update
+
+    - name: Update group again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-proxy
+          - test-terraform-hosted
+        require_authentication: true
+      register: group_update_again
+
+    - name: Read group settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/group/test-terraform-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: group_read
+      no_log: true
+
+    - name: Restore proxy cache and remote defaults
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_auth_reset
+
+    - name: Restore proxy defaults again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_auth_reset_again
+
+    - name: Restore group authentication and member defaults
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_auth_reset
+
+    - name: Restore group defaults again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_auth_reset_again
+
+    - name: Hosted without signing key fails
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-invalid
+      register: invalid_hosted
+      ignore_errors: true
+
+    - name: Proxy without remote URL fails
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-invalid
+        type: proxy
+      register: invalid_proxy
+      ignore_errors: true
+
+    - name: Group without members fails
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-invalid
+        type: group
+      register: invalid_group
+      ignore_errors: true
+
+    - name: Group with empty members fails
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-invalid
+        type: group
+        members: []
+      register: invalid_empty_group
+      ignore_errors: true
+
+    - name: Invalid write policy fails
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-invalid
+        write_policy: invalid
+      register: invalid_policy
+      ignore_errors: true
+
+    - name: Delete group repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        state: absent
+      register: group_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved group repository
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        members:
+          - test-terraform-hosted
+          - test-terraform-proxy
+      register: group_delete_unchanged
+
+    - name: Delete group repository without creation options
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        state: absent
+      register: group_delete
+
+    - name: Delete group repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-group
+        type: group
+        state: absent
+      register: group_delete_again
+
+    - name: Verify group repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/group/test-terraform-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: group_deleted
+      no_log: true
+
+    - name: Delete proxy repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved proxy repository
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        remote_url: https://registry.terraform.io
+      register: proxy_delete_unchanged
+
+    - name: Delete proxy repository without creation options
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete
+
+    - name: Delete proxy repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete_again
+
+    - name: Verify proxy repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/proxy/test-terraform-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: proxy_deleted
+      no_log: true
+
+    - name: Delete hosted repository in check mode
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved hosted repository
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        signing_keypair: '{{ signing_key.stdout }}'
+        signing_passphrase: test-terraform-passphrase
+        write_policy: deny
+      register: hosted_delete_unchanged
+
+    - name: Delete hosted repository without creation options
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete
+
+    - name: Delete hosted repository again
+      shaerpour.nexus.repository_terraform:
+        name: test-terraform-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete_again
+
+    - name: Verify hosted repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/terraform/hosted/test-terraform-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: hosted_deleted
+      no_log: true
+
+    - name: Check results
+      ansible.builtin.assert:
+        that:
+          - hosted_check is changed
+          - hosted_create is changed
+          - hosted_again is not changed
+          - hosted_update_check is changed
+          - hosted_unchanged is not changed
+          - hosted_update is changed
+          - hosted_update_again is not changed
+          - not hosted_read.json.online
+          - hosted_read.json.storage.writePolicy == 'ALLOW'
+          - not hosted_read.json.storage.strictContentTypeValidation
+          - hosted_deny is changed
+          - hosted_deny_again is not changed
+          - unprotected is changed
+          - unprotected_again is not changed
+          - proxy_check is changed
+          - proxy_create is changed
+          - proxy_again is not changed
+          - proxy_update_check is changed
+          - proxy_unchanged is not changed
+          - proxy_update is changed
+          - proxy_update_again is not changed
+          - proxy_read.json.proxy.remoteUrl == 'https://registry.opentofu.org'
+          - proxy_read.json.proxy.contentMaxAge == 60
+          - proxy_read.json.proxy.metadataMaxAge == 120
+          - group_check is changed
+          - group_create is changed
+          - group_again is not changed
+          - group_update_check is changed
+          - group_unchanged is not changed
+          - group_update is changed
+          - group_update_again is not changed
+          - group_read.json.group.memberNames == ['test-terraform-proxy', 'test-terraform-hosted']
+          - group_read.json.terraform.requireAuthentication
+          - proxy_auth_reset is changed
+          - proxy_auth_reset_again is not changed
+          - group_auth_reset is changed
+          - group_auth_reset_again is not changed
+          - invalid_hosted is failed
+          - invalid_proxy is failed
+          - invalid_group is failed
+          - invalid_empty_group is failed
+          - invalid_policy is failed
+          - group_delete_check is changed
+          - group_delete_unchanged is not changed
+          - group_delete is changed
+          - group_delete_again is not changed
+          - proxy_delete_check is changed
+          - proxy_delete_unchanged is not changed
+          - proxy_delete is changed
+          - proxy_delete_again is not changed
+          - hosted_delete_check is changed
+          - hosted_delete_unchanged is not changed
+          - hosted_delete is changed
+          - hosted_delete_again is not changed
+  always:
+
+    - name: Delete test repositories in dependency order
+      shaerpour.nexus.repository_terraform:
+        name: '{{ item.name }}'
+        type: '{{ item.type }}'
+        state: absent
+      loop:
+        - name: test-terraform-group
+          type: group
+        - name: test-terraform-proxy
+          type: proxy
+        - name: test-terraform-hosted
+          type: hosted
+        - name: test-terraform-unprotected
+          type: hosted
+        - name: test-terraform-invalid
+          type: hosted
+
+    - name: Stop the temporary signing agent
+      ansible.builtin.command:
+        argv:
+          - gpgconf
+          - --homedir
+          - '{{ signing_home.path }}'
+          - --kill
+          - gpg-agent
+      when: signing_home.path is defined
+      changed_when: false
+
+    - name: Remove temporary signing keys
+      ansible.builtin.file:
+        path: '{{ signing_home.path }}'
+        state: absent
+      when: signing_home.path is defined
