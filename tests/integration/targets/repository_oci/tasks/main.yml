@@ -1,0 +1,692 @@
+# Copyright: (c) 2026, Amirhosein Shaerpour <shaerpourr@gmail.com>
+# GNU General Public License v3.0+ (see COPYING or https://www.gnu.org/licenses/gpl-3.0.txt)
+
+# Needs a running Nexus. Connection settings come from tests/integration/integration_config.yml.
+- name: Test shaerpour.nexus.repository_oci
+  module_defaults:
+    shaerpour.nexus.repository_oci:
+      url: '{{ nexus_url }}'
+      username: '{{ nexus_username }}'
+      password: '{{ nexus_password }}'
+  block:
+
+    - name: Find an available HTTP connector port
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_playbook_python }}'
+          - -c
+          - import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()
+      register: connector_port
+      changed_when: false
+
+    - name: Create hosted repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_check
+      check_mode: true
+
+    - name: Verify check mode did not create hosted repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/hosted/test-oci-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: hosted_absent
+      no_log: true
+
+    - name: Create hosted repository
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_create
+
+    - name: Create hosted repository again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_again
+
+    - name: Read hosted defaults
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/hosted/test-oci-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: hosted_defaults
+      no_log: true
+
+    - name: Create proxy repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_check
+      check_mode: true
+
+    - name: Verify check mode did not create proxy repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/proxy/test-oci-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: proxy_absent
+      no_log: true
+
+    - name: Create proxy repository
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_create
+
+    - name: Create proxy repository again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_again
+
+    - name: Read proxy defaults
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/proxy/test-oci-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: proxy_defaults
+      no_log: true
+
+    - name: Create group repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_check
+      check_mode: true
+
+    - name: Verify check mode did not create group repository
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/group/test-oci-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: group_absent
+      no_log: true
+
+    - name: Create group repository
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_create
+
+    - name: Create group repository again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_again
+
+    - name: Read group defaults
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/group/test-oci-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: group_defaults
+      no_log: true
+
+    - name: Update hosted settings in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        online: false
+        write_policy: allow_once
+        strict_content_type_validation: false
+        latest_policy: true
+        v1_enabled: true
+        anonymous_pull: true
+        path_enabled: false
+        http_port: '{{ connector_port.stdout | int }}'
+        subdomain: test-oci-hosted
+      register: hosted_update_check
+      check_mode: true
+
+    - name: Verify hosted check mode preserved defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_unchanged
+
+    - name: Update hosted policies authentication and routing
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        online: false
+        write_policy: allow_once
+        strict_content_type_validation: false
+        latest_policy: true
+        v1_enabled: true
+        anonymous_pull: true
+        path_enabled: false
+        http_port: '{{ connector_port.stdout | int }}'
+        subdomain: test-oci-hosted
+      register: hosted_update
+
+    - name: Update hosted settings again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        online: false
+        write_policy: allow_once
+        strict_content_type_validation: false
+        latest_policy: true
+        v1_enabled: true
+        anonymous_pull: true
+        path_enabled: false
+        http_port: '{{ connector_port.stdout | int }}'
+        subdomain: test-oci-hosted
+      register: hosted_update_again
+
+    - name: Read hosted settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/hosted/test-oci-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: hosted_read
+      no_log: true
+
+    - name: Update proxy settings in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://registry-1.docker.io
+        index_type: hub
+        content_max_age: 60
+        metadata_max_age: 120
+        anonymous_pull: true
+      register: proxy_update_check
+      check_mode: true
+
+    - name: Verify proxy check mode preserved defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_unchanged
+
+    - name: Update proxy remote cache index and authentication
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://registry-1.docker.io
+        index_type: hub
+        content_max_age: 60
+        metadata_max_age: 120
+        anonymous_pull: true
+      register: proxy_update
+
+    - name: Update proxy settings again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://registry-1.docker.io
+        index_type: hub
+        content_max_age: 60
+        metadata_max_age: 120
+        anonymous_pull: true
+      register: proxy_update_again
+
+    - name: Read proxy settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/proxy/test-oci-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: proxy_read
+      no_log: true
+
+    - name: Update group settings in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-proxy
+          - test-oci-hosted
+        anonymous_pull: true
+        path_enabled: false
+      register: group_update_check
+      check_mode: true
+
+    - name: Verify group check mode preserved defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_unchanged
+
+    - name: Update group member order authentication and routing
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-proxy
+          - test-oci-hosted
+        anonymous_pull: true
+        path_enabled: false
+      register: group_update
+
+    - name: Update group settings again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-proxy
+          - test-oci-hosted
+        anonymous_pull: true
+        path_enabled: false
+      register: group_update_again
+
+    - name: Read group settings
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/group/test-oci-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: group_read
+      no_log: true
+
+    - name: Restore hosted managed defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_reset
+
+    - name: Restore hosted defaults again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+      register: hosted_reset_again
+
+    - name: Restore proxy managed defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_reset
+
+    - name: Restore proxy defaults again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_reset_again
+
+    - name: Restore group managed defaults
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_reset
+
+    - name: Restore group defaults again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_reset_again
+
+    - name: Verify restored hosted policies
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/hosted/test-oci-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 200
+      register: hosted_reset_read
+      no_log: true
+
+    - name: Set hosted write policy to allow
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        write_policy: allow
+      register: hosted_allow
+
+    - name: Set hosted write policy to allow again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        write_policy: allow
+      register: hosted_allow_again
+
+    - name: Set hosted write policy to deny
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        write_policy: deny
+      register: hosted_deny
+
+    - name: Set hosted write policy to deny again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        write_policy: deny
+      register: hosted_deny_again
+
+    - name: Proxy without remote URL fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        type: proxy
+      register: invalid_proxy
+      ignore_errors: true
+
+    - name: Group without members fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        type: group
+      register: invalid_group
+      ignore_errors: true
+
+    - name: Group with empty members fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        type: group
+        members: []
+      register: invalid_empty_group
+      ignore_errors: true
+
+    - name: Uppercase repository name fails
+      shaerpour.nexus.repository_oci:
+        name: test-OCI-invalid
+        type: hosted
+      register: invalid_name
+      ignore_errors: true
+
+    - name: Empty repository name fails
+      shaerpour.nexus.repository_oci:
+        name: ''
+        type: hosted
+      register: invalid_empty_name
+      ignore_errors: true
+
+    - name: Latest policy with unrestricted writes fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        write_policy: allow
+        latest_policy: true
+      register: invalid_latest_policy
+      ignore_errors: true
+
+    - name: Invalid write policy fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        type: hosted
+        write_policy: invalid
+      register: invalid_policy
+      ignore_errors: true
+
+    - name: Invalid index type fails
+      shaerpour.nexus.repository_oci:
+        name: test-oci-invalid
+        type: proxy
+        remote_url: https://ghcr.io
+        index_type: invalid
+      register: invalid_index
+      ignore_errors: true
+
+    - name: Delete group repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        state: absent
+      register: group_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved group
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        members:
+          - test-oci-hosted
+          - test-oci-proxy
+      register: group_delete_unchanged
+
+    - name: Delete group without creation options
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        state: absent
+      register: group_delete
+
+    - name: Delete group again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-group
+        type: group
+        state: absent
+      register: group_delete_again
+
+    - name: Verify group repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/group/test-oci-group'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: group_deleted
+      no_log: true
+
+    - name: Delete proxy repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved proxy
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        remote_url: https://ghcr.io
+      register: proxy_delete_unchanged
+
+    - name: Delete proxy without creation options
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete
+
+    - name: Delete proxy again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-proxy
+        type: proxy
+        state: absent
+      register: proxy_delete_again
+
+    - name: Verify proxy repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/proxy/test-oci-proxy'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: proxy_deleted
+      no_log: true
+
+    - name: Delete hosted repository in check mode
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete_check
+      check_mode: true
+
+    - name: Verify delete check mode preserved hosted
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        write_policy: deny
+      register: hosted_delete_unchanged
+
+    - name: Delete hosted without creation options
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete
+
+    - name: Delete hosted again
+      shaerpour.nexus.repository_oci:
+        name: test-oci-hosted
+        type: hosted
+        state: absent
+      register: hosted_delete_again
+
+    - name: Verify hosted repository was deleted
+      ansible.builtin.uri:
+        url: '{{ nexus_url }}/service/rest/v1/repositories/oci/hosted/test-oci-hosted'
+        url_username: '{{ nexus_username }}'
+        url_password: '{{ nexus_password }}'
+        force_basic_auth: true
+        return_content: true
+        status_code: 404
+      register: hosted_deleted
+      no_log: true
+
+    - name: Check results
+      ansible.builtin.assert:
+        that:
+          - hosted_check is changed
+          - hosted_create is changed
+          - hosted_again is not changed
+          - hosted_defaults.json.format == 'oci'
+          - hosted_defaults.json.oci.forceBasicAuth
+          - hosted_defaults.json.oci.pathEnabled
+          - not hosted_defaults.json.oci.v1Enabled
+          - proxy_check is changed
+          - proxy_create is changed
+          - proxy_again is not changed
+          - proxy_defaults.json.format == 'oci'
+          - proxy_defaults.json.oci.forceBasicAuth
+          - proxy_defaults.json.oci.pathEnabled
+          - not proxy_defaults.json.oci.v1Enabled
+          - group_check is changed
+          - group_create is changed
+          - group_again is not changed
+          - group_defaults.json.format == 'oci'
+          - group_defaults.json.oci.forceBasicAuth
+          - group_defaults.json.oci.pathEnabled
+          - not group_defaults.json.oci.v1Enabled
+          - hosted_update_check is changed
+          - hosted_unchanged is not changed
+          - hosted_update is changed
+          - hosted_update_again is not changed
+          - not hosted_read.json.online
+          - hosted_read.json.storage.writePolicy == 'ALLOW_ONCE'
+          - not hosted_read.json.storage.strictContentTypeValidation
+          - hosted_read.json.storage.latestPolicy
+          - hosted_read.json.oci.v1Enabled
+          - not hosted_read.json.oci.forceBasicAuth
+          - not hosted_read.json.oci.pathEnabled
+          - hosted_read.json.oci.httpPort == connector_port.stdout | int
+          - hosted_read.json.oci.subdomain == 'test-oci-hosted'
+          - proxy_update_check is changed
+          - proxy_unchanged is not changed
+          - proxy_update is changed
+          - proxy_update_again is not changed
+          - proxy_read.json.proxy.remoteUrl == 'https://registry-1.docker.io'
+          - proxy_read.json.ociProxy.indexType == 'HUB'
+          - proxy_read.json.proxy.contentMaxAge == 60
+          - proxy_read.json.proxy.metadataMaxAge == 120
+          - not proxy_read.json.oci.forceBasicAuth
+          - group_update_check is changed
+          - group_unchanged is not changed
+          - group_update is changed
+          - group_update_again is not changed
+          - group_read.json.group.memberNames == ['test-oci-proxy', 'test-oci-hosted']
+          - not group_read.json.oci.forceBasicAuth
+          - not group_read.json.oci.pathEnabled
+          - hosted_reset is changed
+          - hosted_reset_again is not changed
+          - proxy_reset is changed
+          - proxy_reset_again is not changed
+          - group_reset is changed
+          - group_reset_again is not changed
+          - hosted_reset_read.json.storage.writePolicy == 'ALLOW_ONCE'
+          - not hosted_reset_read.json.storage.latestPolicy
+          - hosted_reset_read.json.oci.forceBasicAuth
+          - hosted_reset_read.json.oci.pathEnabled
+          - hosted_deny is changed
+          - hosted_deny_again is not changed
+          - invalid_proxy is failed
+          - invalid_group is failed
+          - invalid_empty_group is failed
+          - invalid_name is failed
+          - invalid_empty_name is failed
+          - invalid_policy is failed
+          - invalid_index is failed
+          - group_delete_check is changed
+          - group_delete_unchanged is not changed
+          - group_delete is changed
+          - group_delete_again is not changed
+          - proxy_delete_check is changed
+          - proxy_delete_unchanged is not changed
+          - proxy_delete is changed
+          - proxy_delete_again is not changed
+          - hosted_delete_check is changed
+          - hosted_delete_unchanged is not changed
+          - hosted_delete is changed
+          - hosted_delete_again is not changed
+          - hosted_allow is changed
+          - hosted_allow_again is not changed
+          - invalid_latest_policy is failed
+  always:
+
+    - name: Delete test repositories in dependency order
+      shaerpour.nexus.repository_oci:
+        name: '{{ item.name }}'
+        type: '{{ item.type }}'
+        state: absent
+      loop:
+        - name: test-oci-group
+          type: group
+        - name: test-oci-proxy
+          type: proxy
+        - name: test-oci-hosted
+          type: hosted
+        - name: test-oci-invalid
+          type: hosted
