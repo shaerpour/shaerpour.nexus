@@ -122,3 +122,19 @@ releases:
       name: user
       namespace: ''
     release_date: '2026-11-23'
+  0.7.0:
+    changes:
+      minor_changes:
+      - repository_oci - add module to manage OCI repositories
+      - repository_terraform - add module to manage Terraform repositories
+    fragments:
+    - add-repository-oci.yml
+    - add-repository-terraform.yml
+    modules:
+    - description: Manage Nexus OCI repositories.
+      name: repository_oci
+      namespace: ''
+    - description: Manage Nexus Terraform repositories.
+      name: repository_terraform
+      namespace: ''
+    release_date: '2026-12-18'

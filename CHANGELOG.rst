@@ -4,6 +4,21 @@ shaerpour.nexus Release Notes
 
 .. contents:: Topics
 
+v0.7.0
+======
+
+Minor Changes
+-------------
+
+- repository_oci - add module to manage OCI repositories
+- repository_terraform - add module to manage Terraform repositories
+
+New Modules
+-----------
+
+- shaerpour.nexus.repository_oci - Manage Nexus OCI repositories.
+- shaerpour.nexus.repository_terraform - Manage Nexus Terraform repositories.
+
 v0.6.0
 ======
 
