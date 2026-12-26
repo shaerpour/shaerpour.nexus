@@ -1,68 +1,67 @@
-# Ansible Collection: shaerpour.nexus
+# shaerpour.nexus
 
-**Run Sonatype Nexus Repository as code.**
+Manage Sonatype Nexus Repository 3 repositories, blob stores, users, and roles with Ansible. The modules call the Nexus REST API from the host that executes the task. Use `localhost` to run a playbook from your controller.
 
-`shaerpour.nexus` brings your Nexus configuration into Ansible. Describe repositories and the rest of your Nexus setup in playbooks, keep them in version control, and apply them the same way every time: repeatable, reviewable and safe to run again.
+## Install
 
-- **Declarative:** state what Nexus should look like, and the modules make it so.
-- **Idempotent:** a second run changes nothing, and `--check` shows what would change before it does.
-- **Agentless:** modules talk to the Nexus REST API, so nothing is installed on the Nexus host.
-
-## Installation
+The collection requires ansible-core 2.19.0 or later and a running Nexus instance. The Nexus account needs permission to read and manage the resources in your playbook.
 
 ```bash
 ansible-galaxy collection install shaerpour.nexus
 ```
 
-## Documentation
+## Create a hosted raw repository
 
-Every module documents its options, defaults and examples through `ansible-doc`:
+Save this playbook as `nexus.yml`. Supply your server's base URL and username on the command line. The playbook prompts for the password with input hidden. The action group applies the connection settings to every collection module in the play.
 
-```bash
-ansible-doc shaerpour.nexus.<module>
+```yaml
+---
+- name: Manage Nexus repositories
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_prompt:
+    - name: nexus_password
+      prompt: Nexus password
+      private: true
+  module_defaults:
+    group/shaerpour.nexus.all:
+      url: "{{ nexus_url }}"
+      username: "{{ nexus_username }}"
+      password: "{{ nexus_password }}"
+  tasks:
+    - name: Ensure the releases repository exists
+      shaerpour.nexus.repository_raw:
+        name: releases-raw
+        type: hosted
+        state: present
 ```
 
-To list the modules in the collection:
+Preview the change against your server, then apply it. With the same settings, subsequent runs should report `changed=0`.
+
+```bash
+ansible-playbook nexus.yml -e nexus_url=https://nexus.example.com -e nexus_username=automation --check
+ansible-playbook nexus.yml -e nexus_url=https://nexus.example.com -e nexus_username=automation
+```
+
+## Find a module
+
+| Resource | Modules |
+| --- | --- |
+| Repositories | `repository_<format>` for Alpine, APT, Composer, Docker, Go, Helm, Maven, npm, NuGet, OCI, PyPI, raw, Terraform, and Yum |
+| Storage | `blob_store_file`, `blob_store_s3` |
+| Access | `user`, `role` |
+
+Each repository module documents the repository types its format supports. List the installed modules or look up a module's options and examples with these commands.
 
 ```bash
 ansible-doc -l shaerpour.nexus
+ansible-doc shaerpour.nexus.repository_raw
 ```
 
-## Release notes
+## Project resources
 
-See the [changelog](CHANGELOG.rst) for what changed in each release.
-
-## Support
-
-Found a bug or missing a feature? Open an issue in the [issue tracker](https://github.com/shaerpour/shaerpour.nexus/issues).
-
-## Contributing
-
-Contributions of every size are welcome: bug fixes, improvements to existing modules, new features and new modules.
-
-1. Fork the repository and create a branch for your change.
-2. Make the change, and add or update the integration tests that cover it.
-3. Run the tests (see below).
-4. Open a pull request that explains what changed and why.
-
-### Development setup
-
-`ansible-test` only runs from a directory named `ansible_collections/<namespace>/<name>`, so clone the repository into the Ansible collections path:
-
-```bash
-git clone git@github.com:shaerpour/shaerpour.nexus.git ~/.ansible/collections/ansible_collections/shaerpour/nexus
-```
-
-### Testing
-
-Integration tests are Ansible tasks that run the modules against a real Nexus. Copy `tests/integration/integration_config.yml.template` to `tests/integration/integration_config.yml`, fill in your Nexus URL and credentials, then run:
-
-```bash
-ansible-test integration <module> --allow-unsupported
-```
-
-Pass a target name to run the tests of a single module. The tests create resources with a `test-` prefix and remove them when they finish, so use a Nexus where that is acceptable.
-
-## License
-
-GNU General Public License v3.0 or later. See [COPYING](COPYING).
+- Read the [release notes](CHANGELOG.rst).
+- Report bugs or request features in the [issue tracker](https://github.com/shaerpour/shaerpour.nexus/issues).
+- Set up a checkout, run tests, and submit changes with the [contributor guide](CONTRIBUTING.md).
+- This collection uses the [GNU General Public License v3.0 or later](COPYING).

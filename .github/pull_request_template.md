@@ -1,30 +1,16 @@
-##### SUMMARY
+## Change
 
-<!-- Describe the change, why it is needed and any design decisions. Link the issue it closes, if any. -->
+<!-- Explain the problem and what changes for the user or maintainer. Link the issue, if any. -->
 
-##### ISSUE TYPE
+## Verification
 
-<!-- Keep the ones that apply. -->
+<!-- List the commands run and their results. For integration tests, include the target and Nexus version. Mention any checks still needed. -->
 
-- Bugfix
-- Docs
-- Feature
-- New module
-- Refactoring
-- Test-only
+## Review
 
-##### COMPONENT NAME
+<!-- Keep the items that apply to this change. -->
 
-<!-- Short name of the module or part of the collection, for example `repository_docker`. -->
-
-##### ADDITIONAL INFORMATION
-
-<!-- Steps to reproduce if there is no issue, and output before and after your change. -->
-
-##### CHECKLIST
-
-- [ ] Integration tests are added or updated
-- [ ] The tests pass against a real Nexus (version: )
-- [ ] Module documentation is updated
-- [ ] `meta/runtime.yml` is updated, if a module was added
-- [ ] A changelog fragment is added in `changelogs/fragments/`
+- [ ] Module options, examples, and argument spec agree.
+- [ ] Integration coverage exercises the changed behavior, including check mode and idempotency.
+- [ ] New modules have a matching target, action group entry, and version_added.
+- [ ] User-facing changes to existing behavior have a changelog fragment.
